@@ -7,6 +7,7 @@ import { registerPaperHandlers } from './ipc/handlers/paper'
 import { registerAnnotationHandlers } from './ipc/handlers/annotation'
 import { registerNoteHandlers } from './ipc/handlers/note'
 import { registerAiHandlers } from './ipc/handlers/ai'
+import { registerAppPdfProtocol } from './protocol'
 
 let mainWindow: ReturnType<typeof createMainWindow> | null = null
 
@@ -14,6 +15,7 @@ function init(): void {
   const userData = app.getPath('userData')
   setUserDataPath(userData)
   getDb()
+  registerAppPdfProtocol()
   registerSystemHandlers()
   registerPaperHandlers()
   registerAnnotationHandlers()

@@ -1,7 +1,9 @@
+import * as fs from 'fs'
 import { ipcMain, dialog } from 'electron'
 import { CHANNELS } from '../channels'
 import { loadSettings, saveSettings, type AppSettings } from '../../config/settings'
 import type { AppError } from '../../util/errors'
+import { getPaperPdfPath } from '../../library/paths'
 
 let userDataPath: string = ''
 
@@ -55,6 +57,16 @@ export function registerSystemHandlers(): void {
       } catch (e) {
         return { code: 'E_SETTINGS', message: String(e), detail: e }
       }
+    }
+  )
+
+  ipcMain.handle(
+    CHANNELS['system.debugResolvePaperPdfPath'],
+    async (_event, payload: { paper_id: string }): Promise<{ paper_id: string; pdfPath: string; exists: boolean }> => {
+      const paper_id = payload?.paper_id ?? ''
+      const pdfPath = getPaperPdfPath(paper_id)
+      const exists = fs.existsSync(pdfPath)
+      return { paper_id, pdfPath, exists }
     }
   )
 }

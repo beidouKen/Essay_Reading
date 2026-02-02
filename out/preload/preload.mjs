@@ -1,9 +1,11 @@
 import { contextBridge, ipcRenderer } from "electron";
+console.log("[preload] loaded");
 const CHANNELS = {
   "system.ping": "system.ping",
   "system.getSettings": "system.getSettings",
   "system.setSettings": "system.setSettings",
   "system.openFileDialog": "system.openFileDialog",
+  "system.debugResolvePaperPdfPath": "system.debugResolvePaperPdfPath",
   "paper.list": "paper.list",
   "paper.importPdf": "paper.importPdf",
   "paper.get": "paper.get",
@@ -25,7 +27,8 @@ contextBridge.exposeInMainWorld("api", {
     ping: () => ipcRenderer.invoke(CHANNELS["system.ping"]),
     getSettings: () => ipcRenderer.invoke(CHANNELS["system.getSettings"]),
     setSettings: (partial) => ipcRenderer.invoke(CHANNELS["system.setSettings"], partial),
-    openFileDialog: (options) => ipcRenderer.invoke(CHANNELS["system.openFileDialog"], options)
+    openFileDialog: (options) => ipcRenderer.invoke(CHANNELS["system.openFileDialog"], options),
+    debugResolvePaperPdfPath: (payload) => ipcRenderer.invoke(CHANNELS["system.debugResolvePaperPdfPath"], payload)
   },
   paper: {
     list: (...args) => ipcRenderer.invoke(CHANNELS["paper.list"], ...args),

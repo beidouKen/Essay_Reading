@@ -54,6 +54,11 @@ declare global {
           filters?: { name: string; extensions: string[] }[]
           properties?: string[]
         }) => Promise<OpenFileDialogResult | { code: string; message: string }>
+        debugResolvePaperPdfPath: (payload: { paper_id: string }) => Promise<{
+          paper_id: string
+          pdfPath: string
+          exists: boolean
+        }>
       }
       paper: ApiPaper
       annotation: ApiAnnotation

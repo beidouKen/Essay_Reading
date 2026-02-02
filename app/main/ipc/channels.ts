@@ -6,6 +6,7 @@ export const CHANNELS = {
   'system.getSettings': 'system.getSettings',
   'system.setSettings': 'system.setSettings',
   'system.openFileDialog': 'system.openFileDialog',
+  'system.debugResolvePaperPdfPath': 'system.debugResolvePaperPdfPath',
 
   // paper
   'paper.list': 'paper.list',

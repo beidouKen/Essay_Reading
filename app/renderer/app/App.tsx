@@ -3,14 +3,24 @@ import { MainLayout } from './layout/MainLayout'
 import { LibraryView } from './views/LibraryView'
 import { ReaderView } from './views/ReaderView'
 
+const api = (typeof window !== 'undefined' ? (window as any).api : undefined) as Window['api'] | undefined
+
 export function App(): React.ReactElement {
+  if (!api) {
+    return (
+      <div style={{ padding: 16 }}>
+        Preload not loaded: window.api is undefined
+      </div>
+    )
+  }
+
   const [pingResult, setPingResult] = useState<string | null>(null)
   const [view, setView] = useState<'library' | 'reader'>('library')
   const [currentPaperId, setCurrentPaperId] = useState<string | null>(null)
   const [libraryRefreshTrigger, setLibraryRefreshTrigger] = useState(0)
 
   const handlePing = (): void => {
-    window.api.system.ping().then(
+    api.system.ping().then(
       (res) => setPingResult(JSON.stringify(res)),
       (err) => setPingResult(`Error: ${String(err)}`)
     )

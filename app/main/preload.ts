@@ -1,3 +1,5 @@
+console.log("[preload] loaded");
+
 import { contextBridge, ipcRenderer } from 'electron'
 
 const CHANNELS = {
@@ -5,6 +7,7 @@ const CHANNELS = {
   'system.getSettings': 'system.getSettings',
   'system.setSettings': 'system.setSettings',
   'system.openFileDialog': 'system.openFileDialog',
+  'system.debugResolvePaperPdfPath': 'system.debugResolvePaperPdfPath',
   'paper.list': 'paper.list',
   'paper.importPdf': 'paper.importPdf',
   'paper.get': 'paper.get',
@@ -28,7 +31,13 @@ contextBridge.exposeInMainWorld('api', {
     getSettings: () => ipcRenderer.invoke(CHANNELS['system.getSettings']),
     setSettings: (partial: unknown) => ipcRenderer.invoke(CHANNELS['system.setSettings'], partial),
     openFileDialog: (options?: { filters?: { name: string; extensions: string[] }[]; properties?: string[] }) =>
-      ipcRenderer.invoke(CHANNELS['system.openFileDialog'], options)
+      ipcRenderer.invoke(CHANNELS['system.openFileDialog'], options),
+    debugResolvePaperPdfPath: (payload: { paper_id: string }) =>
+      ipcRenderer.invoke(CHANNELS['system.debugResolvePaperPdfPath'], payload) as Promise<{
+        paper_id: string
+        pdfPath: string
+        exists: boolean
+      }>
   },
   paper: {
     list: (...args: unknown[]) => ipcRenderer.invoke(CHANNELS['paper.list'], ...args),

@@ -88,3 +88,49 @@ npx electron-rebuild -f -w better-sqlite3
 
 - `paper.markOpened` 仍为 stub
 - annotation / note / noteAnchor / ai 全部仍为 stub
+
+---
+
+## Stage 2：pdf.js 阅读能力
+
+- 点击 Library 中论文 → 打开真实 PDF 阅读器（pdf.js）。
+- 支持：缩放（Ctrl+滚轮 / 工具栏 ±）、翻页（上一页/下一页/页码跳转）、滚动。
+- 目录（Outline/TOC）：右侧 OutlinePanel，点击条目跳转对应页。
+- 文内链接：当前页 Link 注解渲染为透明可点击层，点击跳转目标页。
+
+### 新增文件列表（Stage 2）
+
+| 路径 | 说明 |
+|------|------|
+| `app/main/protocol.ts` | 注册 `app-pdf://paper/{paperId}` 协议，映射到库目录 `original.pdf` |
+| `app/renderer/features/pdf/pdfWorker.ts` | 配置 `GlobalWorkerOptions.workerSrc` |
+| `app/renderer/features/pdf/PdfViewer.tsx` | 加载 PDF、渲染当前页 canvas、缩放、文内链接层 |
+| `app/renderer/features/pdf/PdfToolbar.tsx` | 页码、上一页/下一页、页码跳转、缩放 ± |
+| `app/renderer/features/pdf/OutlinePanel.tsx` | `getOutline()` 树形展示，点击跳转 |
+| `app/renderer/public/pdf.worker.min.mjs` | worker 副本（从 `pdfjs-dist/build` 复制） |
+
+### pdf.js worker 配置
+
+- **方式**：使用 **public 目录**。将 `node_modules/pdfjs-dist/build/pdf.worker.min.mjs` 复制到 `app/renderer/public/pdf.worker.min.mjs`。
+- 在 `pdfWorker.ts` 中设置：`pdfjsLib.GlobalWorkerOptions.workerSrc = base + '/pdf.worker.min.mjs'`（`base` 为 `window.location.origin`）。
+- 开发与构建时，Vite 都会把 public 下的文件挂到根路径，避免 worker 路径 404 或 hash 变化问题。
+
+### 如何加载本地 PDF（库目录）
+
+- **不**使用 `file://`。Renderer 无法直接访问 main 的 userData 路径。
+- 使用 **自定义协议**：main 注册 `app-pdf`，`registerFileProtocol('app-pdf', ...)`，将 `app-pdf://paper/{paperId}` 映射到 `getPaperPdfPath(paperId)`（即 `userData/library/papers/{paperId}/original.pdf`）。
+- Renderer 侧：`getDocument({ url: 'app-pdf://paper/' + paperId })`，由 main 按 paperId 提供对应 PDF 文件流。
+
+### Stage 2 验收证据
+
+1. 打开 3 篇不同 PDF：小文件（约 5 页）、中等（约 15 页）、带目录的会议论文。
+2. 缩放 + 翻页正常（工具栏与 Ctrl+滚轮）。
+3. Outline 可点击跳转到对应页。
+4. 文内链接可点击跳转（有 Link 注解的 PDF）。
+5. 终端无 pdf.js worker 相关错误。
+
+### 已知限制
+
+- **双栏/复杂版式**：未做坐标转换或选区，仅单页 canvas 渲染。
+- **标注/笔记**：未实现 overlay，未接 annotations/notes。
+- **大 PDF**：只渲染当前页，切换页时释放旧 canvas；大文件不崩溃即可，未做预加载等极致优化。

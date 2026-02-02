@@ -1,37 +1,31 @@
-import { BrowserWindow, app, ipcMain, dialog } from "electron";
-import { join, basename } from "path";
-import { existsSync, readdirSync, readFileSync, writeFileSync, createReadStream, mkdirSync, copyFileSync } from "fs";
+import { BrowserWindow, app, ipcMain, dialog, protocol } from "electron";
+import path from "node:path";
 import Database from "better-sqlite3";
+import * as fs from "fs";
+import { readdirSync, readFileSync, existsSync, writeFileSync, createReadStream, mkdirSync, copyFileSync } from "fs";
+import { join, basename } from "path";
 import { createHash, randomUUID } from "crypto";
 import __cjs_mod__ from "node:module";
 const __filename = import.meta.filename;
 const __dirname = import.meta.dirname;
 const require2 = __cjs_mod__.createRequire(import.meta.url);
 const isDev = process.env.NODE_ENV === "development" || !process.env.NODE_ENV;
-function getPreloadPath() {
-  const preloadInMain = join(__dirname, "preload.js");
-  const preloadMjsInMain = join(__dirname, "preload.mjs");
-  const preloadInPreloadDir = join(__dirname, "../preload/preload.mjs");
-  if (existsSync(preloadInMain)) return preloadInMain;
-  if (existsSync(preloadMjsInMain)) return preloadMjsInMain;
-  if (existsSync(preloadInPreloadDir)) return preloadInPreloadDir;
-  return preloadInMain;
-}
 function createMainWindow() {
   const win = new BrowserWindow({
     width: 1200,
     height: 800,
     webPreferences: {
-      preload: getPreloadPath(),
+      preload: path.join(__dirname, "../preload/preload.mjs"),
+      contextIsolation: true,
       nodeIntegration: false,
-      contextIsolation: true
+      sandbox: false
     }
   });
   if (isDev) {
     win.loadURL(process.env.ELECTRON_RENDERER_URL ?? "http://localhost:5173");
     win.webContents.openDevTools();
   } else {
-    win.loadFile(join(__dirname, "../renderer/index.html"));
+    win.loadFile(path.join(__dirname, "../renderer/index.html"));
   }
   return win;
 }
@@ -46,8 +40,8 @@ function getDbPath() {
 let db = null;
 function getDb() {
   if (!db) {
-    const path = getDbPath();
-    db = new Database(path);
+    const path2 = getDbPath();
+    db = new Database(path2);
     runMigrations(db);
   }
   return db;
@@ -84,6 +78,7 @@ const CHANNELS = {
   "system.getSettings": "system.getSettings",
   "system.setSettings": "system.setSettings",
   "system.openFileDialog": "system.openFileDialog",
+  "system.debugResolvePaperPdfPath": "system.debugResolvePaperPdfPath",
   // paper
   "paper.list": "paper.list",
   "paper.importPdf": "paper.importPdf",
@@ -115,12 +110,12 @@ function getSettingsPath(userDataPath2) {
   return join(userDataPath2, "settings.json");
 }
 function loadSettings(userDataPath2) {
-  const path = getSettingsPath(userDataPath2);
-  if (!existsSync(path)) {
+  const path2 = getSettingsPath(userDataPath2);
+  if (!existsSync(path2)) {
     return { ...DEFAULT_SETTINGS };
   }
   try {
-    const raw = readFileSync(path, "utf-8");
+    const raw = readFileSync(path2, "utf-8");
     const parsed = JSON.parse(raw);
     return {
       notesPanel: {
@@ -140,13 +135,25 @@ function saveSettings(userDataPath2, partial) {
       width: typeof partial.notesPanel?.width === "number" ? partial.notesPanel.width : current.notesPanel.width
     }
   };
-  const path = getSettingsPath(userDataPath2);
-  writeFileSync(path, JSON.stringify(next, null, 2), "utf-8");
+  const path2 = getSettingsPath(userDataPath2);
+  writeFileSync(path2, JSON.stringify(next, null, 2), "utf-8");
   return next;
 }
+function getUserDataDir() {
+  return app.getPath("userData");
+}
+function getLibraryRoot() {
+  return join(getUserDataDir(), "library");
+}
+function getPaperDir(paperId) {
+  return join(getLibraryRoot(), "papers", paperId);
+}
+function getPaperPdfPath(paperId) {
+  return join(getPaperDir(paperId), "original.pdf");
+}
 let userDataPath = "";
-function setUserDataPath(path) {
-  userDataPath = path;
+function setUserDataPath(path2) {
+  userDataPath = path2;
 }
 function registerSystemHandlers() {
   ipcMain.handle(CHANNELS["system.ping"], async () => {
@@ -190,6 +197,15 @@ function registerSystemHandlers() {
       }
     }
   );
+  ipcMain.handle(
+    CHANNELS["system.debugResolvePaperPdfPath"],
+    async (_event, payload) => {
+      const paper_id = payload?.paper_id ?? "";
+      const pdfPath = getPaperPdfPath(paper_id);
+      const exists = fs.existsSync(pdfPath);
+      return { paper_id, pdfPath, exists };
+    }
+  );
 }
 const E_NOT_IMPLEMENTED = "E_NOT_IMPLEMENTED";
 const E_IMPORT_FAILED = "E_IMPORT_FAILED";
@@ -203,18 +219,6 @@ function createAppError(code, message, detail) {
 }
 function isAppError(err) {
   return typeof err === "object" && err !== null && "code" in err && "message" in err && typeof err.code === "string" && typeof err.message === "string";
-}
-function getUserDataDir() {
-  return app.getPath("userData");
-}
-function getLibraryRoot() {
-  return join(getUserDataDir(), "library");
-}
-function getPaperDir(paperId) {
-  return join(getLibraryRoot(), "papers", paperId);
-}
-function getPaperPdfPath(paperId) {
-  return join(getPaperDir(paperId), "original.pdf");
 }
 async function sha256File(filePath) {
   const hash = createHash("sha256");
@@ -279,17 +283,17 @@ async function importPdf(sourcePath) {
   if (!sourcePath || typeof sourcePath !== "string" || sourcePath.trim() === "") {
     throw createAppError(E_IMPORT_FAILED, "sourcePath is required");
   }
-  const path = sourcePath.trim();
-  if (!existsSync(path)) {
+  const path2 = sourcePath.trim();
+  if (!existsSync(path2)) {
     throw createAppError(E_IMPORT_FAILED, "File does not exist");
   }
-  const ext = path.toLowerCase().slice(path.lastIndexOf("."));
+  const ext = path2.toLowerCase().slice(path2.lastIndexOf("."));
   if (ext !== ".pdf") {
     throw createAppError(E_IMPORT_FAILED, "Only .pdf files are supported");
   }
   let hash;
   try {
-    hash = await sha256File(path);
+    hash = await sha256File(path2);
   } catch (e) {
     throw createAppError(E_HASH_FAILED, `Hash failed: ${String(e)}`, e);
   }
@@ -304,15 +308,15 @@ async function importPdf(sourcePath) {
   const destPath = getPaperPdfPath(paperId);
   try {
     mkdirSync(paperDir, { recursive: true });
-    copyFileSync(path, destPath);
-    console.log("[importPdf] copy ok: source=", path, "-> dest=", destPath);
+    copyFileSync(path2, destPath);
+    console.log("[importPdf] copy ok: source=", path2, "-> dest=", destPath);
   } catch (e) {
     throw createAppError(E_IMPORT_FAILED, `Copy failed: ${String(e)}`, e);
   }
   const paper = {
     id: paperId,
     filePath: destPath,
-    title: basename(path),
+    title: basename(path2),
     hash,
     createdAt: String(now),
     updatedAt: String(now),
@@ -331,12 +335,12 @@ function registerPaperHandlers() {
     if (sourcePath == null || typeof sourcePath !== "string") {
       return createAppError("E_VALIDATION", "sourcePath is required");
     }
-    const path = String(sourcePath).trim();
-    if (!path) {
+    const path2 = String(sourcePath).trim();
+    if (!path2) {
       return createAppError("E_VALIDATION", "sourcePath is required");
     }
     try {
-      const result = await importPdf(path);
+      const result = await importPdf(path2);
       return result;
     } catch (e) {
       if (isAppError(e)) return e;
@@ -397,11 +401,51 @@ function registerAiHandlers() {
     async () => createNotImplementedError("ai.generateFromImage (Stage5)")
   );
 }
+const APP_PDF_SCHEME = "app-pdf";
+function registerAppPdfProtocol() {
+  protocol.registerFileProtocol(APP_PDF_SCHEME, (request, callback) => {
+    try {
+      const u = new URL(request.url);
+      const host = u.host;
+      const pathname = u.pathname;
+      const paperIdFromPath = u.pathname.replace(/^\/+/, "");
+      console.log("[app-pdf] url=", request.url, "host=", host, "pathname=", pathname, "paperId=", paperIdFromPath);
+    } catch (e) {
+      console.log("[app-pdf] URL parse failed:", request.url, e);
+      callback({ error: 400 });
+      return;
+    }
+    try {
+      const url = new URL(request.url);
+      const host = url.host;
+      const pathname = url.pathname;
+      const paperId = host === "paper" ? pathname.replace(/^\/+/, "").trim() : "";
+      if (!paperId) {
+        console.log("[app-pdf] paperId empty (host not paper or empty path)");
+        callback({ error: 400 });
+        return;
+      }
+      const pdfPath = getPaperPdfPath(paperId);
+      const exists = fs.existsSync(pdfPath);
+      console.log("[app-pdf] pdfPath=", pdfPath, "exists=", exists);
+      if (!exists) {
+        console.log("[app-pdf] pdf not found");
+        callback({ error: 404 });
+        return;
+      }
+      callback({ path: pdfPath });
+    } catch (e) {
+      console.log("[app-pdf] exception stack:", e instanceof Error ? e.stack : e);
+      callback({ error: 500 });
+    }
+  });
+}
 let mainWindow = null;
 function init() {
   const userData = app.getPath("userData");
   setUserDataPath(userData);
   getDb();
+  registerAppPdfProtocol();
   registerSystemHandlers();
   registerPaperHandlers();
   registerAnnotationHandlers();
