@@ -11,7 +11,7 @@ const CHANNELS = {
   "paper.get": "paper.get",
   "paper.markOpened": "paper.markOpened",
   "annotation.create": "annotation.create",
-  "annotation.listByPaper": "annotation.listByPaper",
+  "annotation.listByPaperPage": "annotation.listByPaperPage",
   "annotation.delete": "annotation.delete",
   "note.create": "note.create",
   "note.update": "note.update",
@@ -37,9 +37,9 @@ contextBridge.exposeInMainWorld("api", {
     markOpened: (...args) => ipcRenderer.invoke(CHANNELS["paper.markOpened"], ...args)
   },
   annotation: {
-    create: (...args) => ipcRenderer.invoke(CHANNELS["annotation.create"], ...args),
-    listByPaper: (...args) => ipcRenderer.invoke(CHANNELS["annotation.listByPaper"], ...args),
-    delete: (...args) => ipcRenderer.invoke(CHANNELS["annotation.delete"], ...args)
+    create: (payload) => ipcRenderer.invoke(CHANNELS["annotation.create"], payload),
+    listByPaperPage: (payload) => ipcRenderer.invoke(CHANNELS["annotation.listByPaperPage"], payload),
+    delete: (payload) => ipcRenderer.invoke(CHANNELS["annotation.delete"], payload)
   },
   note: {
     create: (...args) => ipcRenderer.invoke(CHANNELS["note.create"], ...args),

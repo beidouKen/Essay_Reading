@@ -86,7 +86,7 @@ const CHANNELS = {
   "paper.markOpened": "paper.markOpened",
   // annotation
   "annotation.create": "annotation.create",
-  "annotation.listByPaper": "annotation.listByPaper",
+  "annotation.listByPaperPage": "annotation.listByPaperPage",
   "annotation.delete": "annotation.delete",
   // note
   "note.create": "note.create",
@@ -211,6 +211,7 @@ const E_NOT_IMPLEMENTED = "E_NOT_IMPLEMENTED";
 const E_IMPORT_FAILED = "E_IMPORT_FAILED";
 const E_HASH_FAILED = "E_HASH_FAILED";
 const E_DB = "E_DB";
+const E_BAD_REQUEST = "E_BAD_REQUEST";
 function createNotImplementedError(message = "Not implemented") {
   return { code: E_NOT_IMPLEMENTED, message, detail: void 0 };
 }
@@ -378,10 +379,174 @@ function registerPaperHandlers() {
     return createNotImplementedError("paper.markOpened");
   });
 }
+function rowToAnnotation(row) {
+  return {
+    id: row.id,
+    paperId: row.paper_id,
+    page: row.page,
+    type: row.type,
+    rects: JSON.parse(row.rects_json),
+    color: row.color ?? void 0,
+    createdAt: String(row.created_at)
+  };
+}
+function create(a) {
+  const db2 = getDb();
+  db2.prepare(
+    `INSERT INTO annotations (id, paper_id, page, type, rects_json, color, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`
+  ).run(
+    a.id,
+    a.paperId,
+    a.page,
+    a.type,
+    JSON.stringify(a.rects),
+    a.color ?? null,
+    a.createdAt
+  );
+  return {
+    id: a.id,
+    paperId: a.paperId,
+    page: a.page,
+    type: a.type,
+    rects: a.rects,
+    color: a.color,
+    createdAt: String(a.createdAt)
+  };
+}
+function listByPaperPage(paperId, page) {
+  const db2 = getDb();
+  const rows = db2.prepare(
+    `SELECT id, paper_id, page, type, rects_json, color, created_at
+       FROM annotations WHERE paper_id = ? AND page = ?
+       ORDER BY created_at`
+  ).all(paperId, page);
+  return rows.map(rowToAnnotation);
+}
+function deleteById(id) {
+  const db2 = getDb();
+  db2.prepare("DELETE FROM annotations WHERE id = ?").run(id);
+}
+function log(_msg, _meta) {
+}
+const VALID_TYPES = ["highlight", "underline", "rect"];
+function isValidRect(r) {
+  if (!r || typeof r !== "object") return false;
+  const o = r;
+  const x = o.x;
+  const y = o.y;
+  const w = o.w;
+  const h = o.h;
+  if (typeof x !== "number" || typeof y !== "number" || typeof w !== "number" || typeof h !== "number") return false;
+  if (x < 0 || x > 1 || y < 0 || y > 1) return false;
+  if (w <= 0 || w > 1 || h <= 0 || h > 1) return false;
+  return true;
+}
+function validateRectsJson(rectsJson) {
+  let arr;
+  try {
+    arr = JSON.parse(rectsJson);
+  } catch {
+    throw createAppError(E_BAD_REQUEST, "rects_json must be valid JSON array");
+  }
+  if (!Array.isArray(arr) || arr.length === 0) {
+    throw createAppError(E_BAD_REQUEST, "rects_json must be non-empty array");
+  }
+  const rects = [];
+  for (const r of arr) {
+    if (!isValidRect(r)) {
+      throw createAppError(E_BAD_REQUEST, "Each rect must have x,y,w,h in [0,1] with 0<w,h<=1");
+    }
+    rects.push(r);
+  }
+  return rects;
+}
 function registerAnnotationHandlers() {
-  ipcMain.handle(CHANNELS["annotation.create"], async () => createNotImplementedError("annotation.create"));
-  ipcMain.handle(CHANNELS["annotation.listByPaper"], async () => createNotImplementedError("annotation.listByPaper"));
-  ipcMain.handle(CHANNELS["annotation.delete"], async () => createNotImplementedError("annotation.delete"));
+  ipcMain.handle(CHANNELS["annotation.create"], async (_event, payload) => {
+    if (!payload || typeof payload !== "object") {
+      return createAppError(E_BAD_REQUEST, "payload required");
+    }
+    const p = payload;
+    const paper_id = p.paper_id;
+    const page = p.page;
+    const type = p.type;
+    const rects_json = p.rects_json;
+    const color = p.color;
+    if (paper_id == null || typeof paper_id !== "string" || !String(paper_id).trim()) {
+      return createAppError(E_BAD_REQUEST, "paper_id is required");
+    }
+    if (page == null || typeof page !== "number" || !Number.isInteger(page) || page < 1) {
+      return createAppError(E_BAD_REQUEST, "page must be positive integer");
+    }
+    if (type == null || typeof type !== "string" || !VALID_TYPES.includes(type)) {
+      return createAppError(E_BAD_REQUEST, "type must be highlight | underline | rect");
+    }
+    if (rects_json == null || typeof rects_json !== "string") {
+      return createAppError(E_BAD_REQUEST, "rects_json is required");
+    }
+    let rects;
+    try {
+      rects = validateRectsJson(rects_json);
+    } catch (e) {
+      return isAppError(e) ? e : createAppError(E_BAD_REQUEST, String(e));
+    }
+    const colorStr = color != null && typeof color === "string" ? color.trim() || void 0 : void 0;
+    const id = randomUUID();
+    const created_at = Date.now();
+    try {
+      const record = create({
+        id,
+        paperId: String(paper_id).trim(),
+        page: Number(page),
+        type,
+        rects,
+        color: colorStr,
+        createdAt: created_at
+      });
+      log("[annotation.create]", { id: record.id, paper_id: record.paperId, page: record.page, type: record.type });
+      return record;
+    } catch (e) {
+      return createAppError(E_DB, String(e), e);
+    }
+  });
+  ipcMain.handle(CHANNELS["annotation.listByPaperPage"], async (_event, payload) => {
+    if (!payload || typeof payload !== "object") {
+      return createAppError(E_BAD_REQUEST, "payload required");
+    }
+    const p = payload;
+    const paper_id = p.paper_id;
+    const page = p.page;
+    if (paper_id == null || typeof paper_id !== "string" || !String(paper_id).trim()) {
+      return createAppError(E_BAD_REQUEST, "paper_id is required");
+    }
+    if (page == null || typeof page !== "number" || !Number.isInteger(page) || page < 1) {
+      return createAppError(E_BAD_REQUEST, "page must be positive integer");
+    }
+    try {
+      const list2 = listByPaperPage(String(paper_id).trim(), Number(page));
+      log("[annotation.listByPaperPage]", { paper_id: p.paper_id, page: p.page, count: list2.length });
+      return list2;
+    } catch (e) {
+      return createAppError(E_DB, String(e), e);
+    }
+  });
+  ipcMain.handle(CHANNELS["annotation.delete"], async (_event, payload) => {
+    if (!payload || typeof payload !== "object") {
+      return createAppError(E_BAD_REQUEST, "payload required");
+    }
+    const p = payload;
+    const id = p.id;
+    if (id == null || typeof id !== "string" || !String(id).trim()) {
+      return createAppError(E_BAD_REQUEST, "id is required");
+    }
+    try {
+      deleteById(String(id).trim());
+      log("[annotation.delete]", { id: p.id });
+      return { ok: true };
+    } catch (e) {
+      return createAppError(E_DB, String(e), e);
+    }
+  });
 }
 function registerNoteHandlers() {
   ipcMain.handle(CHANNELS["note.create"], async () => createNotImplementedError("note.create"));
@@ -403,43 +568,60 @@ function registerAiHandlers() {
 }
 const APP_PDF_SCHEME = "app-pdf";
 function registerAppPdfProtocol() {
-  protocol.registerFileProtocol(APP_PDF_SCHEME, (request, callback) => {
+  protocol.registerStreamProtocol(APP_PDF_SCHEME, (request, callback) => {
+    const range = request.headers?.Range || request.headers?.range;
+    if (range) console.log("[app-pdf] range:", range);
+    let paperId;
     try {
-      const u = new URL(request.url);
-      const host = u.host;
-      const pathname = u.pathname;
-      const paperIdFromPath = u.pathname.replace(/^\/+/, "");
-      console.log("[app-pdf] url=", request.url, "host=", host, "pathname=", pathname, "paperId=", paperIdFromPath);
+      const url = new URL(request.url);
+      if (url.host !== "paper") {
+        console.log("[app-pdf] paperId= invalid host exists=false status=400");
+        callback({ statusCode: 400 });
+        return;
+      }
+      paperId = url.pathname.replace(/^\/+/, "").trim();
+      if (!paperId) {
+        console.log("[app-pdf] paperId= empty exists=false status=400");
+        callback({ statusCode: 400 });
+        return;
+      }
     } catch (e) {
-      console.log("[app-pdf] URL parse failed:", request.url, e);
-      callback({ error: 400 });
+      console.log("[app-pdf] paperId= parse failed exists=false status=400", e);
+      callback({ statusCode: 400 });
       return;
     }
     try {
-      const url = new URL(request.url);
-      const host = url.host;
-      const pathname = url.pathname;
-      const paperId = host === "paper" ? pathname.replace(/^\/+/, "").trim() : "";
-      if (!paperId) {
-        console.log("[app-pdf] paperId empty (host not paper or empty path)");
-        callback({ error: 400 });
-        return;
-      }
       const pdfPath = getPaperPdfPath(paperId);
       const exists = fs.existsSync(pdfPath);
-      console.log("[app-pdf] pdfPath=", pdfPath, "exists=", exists);
       if (!exists) {
-        console.log("[app-pdf] pdf not found");
-        callback({ error: 404 });
+        console.log(`[app-pdf] paperId=${paperId} exists=false status=404`);
+        callback({ statusCode: 404 });
         return;
       }
-      callback({ path: pdfPath });
+      console.log(`[app-pdf] paperId=${paperId} exists=true status=200`);
+      callback({
+        statusCode: 200,
+        headers: { "Content-Type": "application/pdf", "Accept-Ranges": "bytes" },
+        data: fs.createReadStream(pdfPath)
+      });
     } catch (e) {
-      console.log("[app-pdf] exception stack:", e instanceof Error ? e.stack : e);
-      callback({ error: 500 });
+      console.log(`[app-pdf] paperId=${paperId} exists=? status=500`, e instanceof Error ? e.stack : e);
+      callback({ statusCode: 500 });
     }
   });
 }
+protocol.registerSchemesAsPrivileged([
+  {
+    scheme: "app-pdf",
+    privileges: {
+      standard: true,
+      secure: true,
+      supportFetchAPI: true,
+      corsEnabled: true,
+      stream: true
+    }
+  }
+]);
 let mainWindow = null;
 function init() {
   const userData = app.getPath("userData");

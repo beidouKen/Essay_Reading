@@ -49,6 +49,10 @@ interface PdfViewerProps {
   onScaleChange: (scale: number) => void
   onDocLoad: (doc: PDFDocumentProxy) => void
   onTotalPages: (total: number) => void
+  /** Stage3: 当前页 viewport 尺寸变化时回调（px） */
+  onViewportSize?: (w: number, h: number) => void
+  /** Stage3: 标注 overlay，与 canvas 同尺寸叠加 */
+  renderAnnotationOverlay?: (viewport: { w: number; h: number }) => React.ReactNode
 }
 
 export function PdfViewer({
@@ -58,7 +62,9 @@ export function PdfViewer({
   onPageChange,
   onScaleChange,
   onDocLoad,
-  onTotalPages
+  onTotalPages,
+  onViewportSize,
+  renderAnnotationOverlay
 }: PdfViewerProps): React.ReactElement {
   const containerRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -127,6 +133,7 @@ export function PdfViewer({
         canvas.width = viewport.width
         canvas.height = viewport.height
         setViewportSize({ w: viewport.width, h: viewport.height })
+        onViewportSize?.(viewport.width, viewport.height)
         const task = page.render({
           canvasContext: ctx,
           viewport
@@ -253,6 +260,7 @@ export function PdfViewer({
             ))}
           </div>
         )}
+        {viewportSize && renderAnnotationOverlay?.({ w: viewportSize.w, h: viewportSize.h })}
       </div>
     </div>
   )

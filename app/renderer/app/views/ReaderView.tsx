@@ -2,8 +2,9 @@ import React, { useState, useEffect, useCallback } from 'react'
 import { PdfViewer } from '../../features/pdf/PdfViewer'
 import { PdfToolbar } from '../../features/pdf/PdfToolbar'
 import { OutlinePanel } from '../../features/pdf/OutlinePanel'
+import { AnnotationOverlay } from '../../features/annotations/AnnotationOverlay'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
-import type { Paper } from '@shared/types'
+import type { Paper, AnnotationType } from '@shared/types'
 
 const PDF_BASE = 'app-pdf://paper/'
 
@@ -22,6 +23,12 @@ export function ReaderView({ paperId, onBack }: ReaderViewProps): React.ReactEle
   const [scale, setScale] = useState(1.0)
   const [pdfDoc, setPdfDoc] = useState<PDFDocumentProxy | null>(null)
   const [debugResolveResult, setDebugResolveResult] = useState<string | null>(null)
+  const [viewportSize, setViewportSize] = useState<{ w: number; h: number } | null>(null)
+  const [annotationMode, setAnnotationMode] = useState(false)
+  const [annotationType, setAnnotationType] = useState<AnnotationType>('highlight')
+  const [deleteMode, setDeleteMode] = useState(false)
+  const [annotationDebug, setAnnotationDebug] = useState(false)
+  const [annotationRefreshKey, setAnnotationRefreshKey] = useState(0)
 
   useEffect(() => {
     if (!paperId) return
@@ -42,6 +49,10 @@ export function ReaderView({ paperId, onBack }: ReaderViewProps): React.ReactEle
 
   const handleDocLoad = useCallback((doc: PDFDocumentProxy) => {
     setPdfDoc(doc)
+  }, [])
+
+  const handleAnnotationCreated = useCallback(() => {
+    setAnnotationRefreshKey((k) => k + 1)
   }, [])
 
   if (loadError) {
@@ -109,6 +120,57 @@ export function ReaderView({ paperId, onBack }: ReaderViewProps): React.ReactEle
         onPageChange={setCurrentPage}
         onScaleChange={setScale}
       />
+      <div style={{ padding: '4px 8px', borderBottom: '1px solid #eee', display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+        <label style={{ display: 'flex', alignItems: 'center', gap: 4, cursor: 'pointer' }}>
+          <input
+            type="checkbox"
+            checked={annotationMode}
+            onChange={(e) => {
+              setAnnotationMode(e.target.checked)
+              if (!e.target.checked) setDeleteMode(false)
+            }}
+          />
+          <span>标注模式</span>
+        </label>
+        {annotationMode && (
+          <>
+            <span style={{ color: '#888', fontSize: 12 }}>类型:</span>
+            {(['highlight', 'underline', 'rect'] as const).map((t) => (
+              <button
+                key={t}
+                type="button"
+                style={{
+                  ...toolbarBtnStyle,
+                  background: annotationType === t ? '#e0e0e0' : undefined
+                }}
+                onClick={() => setAnnotationType(t)}
+              >
+                {t === 'highlight' ? '高亮' : t === 'underline' ? '下划线' : '框选'}
+              </button>
+            ))}
+            <button
+              type="button"
+              style={{
+                ...toolbarBtnStyle,
+                background: deleteMode ? '#fcc' : undefined
+              }}
+              onClick={() => setDeleteMode((d) => !d)}
+            >
+              删除
+            </button>
+            {isDev && (
+              <label style={{ display: 'flex', alignItems: 'center', gap: 4, cursor: 'pointer', fontSize: 12 }}>
+                <input
+                  type="checkbox"
+                  checked={annotationDebug}
+                  onChange={(e) => setAnnotationDebug(e.target.checked)}
+                />
+                debug
+              </label>
+            )}
+          </>
+        )}
+      </div>
       <div style={{ flex: 1, display: 'flex', minHeight: 0 }}>
         <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
           <PdfViewer
@@ -119,6 +181,21 @@ export function ReaderView({ paperId, onBack }: ReaderViewProps): React.ReactEle
             onScaleChange={setScale}
             onDocLoad={handleDocLoad}
             onTotalPages={setTotalPages}
+            renderAnnotationOverlay={({ w, h }) => (
+              <AnnotationOverlay
+                key={`${paperId}-${currentPage}-${annotationRefreshKey}`}
+                paperId={paperId}
+                page={currentPage}
+                viewportWidthPx={w}
+                viewportHeightPx={h}
+                scale={scale}
+                annotationMode={annotationMode}
+                annotationType={annotationType}
+                deleteMode={deleteMode}
+                onCreated={handleAnnotationCreated}
+                debug={annotationDebug}
+              />
+            )}
           />
         </div>
         <div style={{ width: 220, borderLeft: '1px solid #eee', overflow: 'hidden', flexShrink: 0 }}>
@@ -135,4 +212,12 @@ const backBtnStyle: React.CSSProperties = {
   background: '#e8e8e8',
   border: 'none',
   borderRadius: 4
+}
+
+const toolbarBtnStyle: React.CSSProperties = {
+  padding: '4px 8px',
+  cursor: 'pointer',
+  border: '1px solid #ccc',
+  borderRadius: 4,
+  fontSize: 12
 }

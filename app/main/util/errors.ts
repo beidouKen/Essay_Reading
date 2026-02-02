@@ -10,6 +10,7 @@ export const E_NOT_IMPLEMENTED = 'E_NOT_IMPLEMENTED'
 export const E_IMPORT_FAILED = 'E_IMPORT_FAILED'
 export const E_HASH_FAILED = 'E_HASH_FAILED'
 export const E_DB = 'E_DB'
+export const E_BAD_REQUEST = 'E_BAD_REQUEST'
 
 export function createNotImplementedError(message = 'Not implemented'): AppError {
   return { code: E_NOT_IMPLEMENTED, message, detail: undefined }

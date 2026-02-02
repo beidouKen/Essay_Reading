@@ -16,7 +16,7 @@ export const CHANNELS = {
 
   // annotation
   'annotation.create': 'annotation.create',
-  'annotation.listByPaper': 'annotation.listByPaper',
+  'annotation.listByPaperPage': 'annotation.listByPaperPage',
   'annotation.delete': 'annotation.delete',
 
   // note

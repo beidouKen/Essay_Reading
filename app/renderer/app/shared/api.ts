@@ -22,9 +22,17 @@ export interface ApiNoteAnchor {
 }
 
 export interface ApiAnnotation {
-  create: (...args: unknown[]) => Promise<unknown>
-  listByPaper: (...args: unknown[]) => Promise<unknown>
-  delete: (...args: unknown[]) => Promise<unknown>
+  create: (payload: {
+    paper_id: string
+    page: number
+    type: string
+    rects_json: string
+    color?: string
+  }) => Promise<import('@shared/types').Annotation | { code: string; message: string }>
+  listByPaperPage: (payload: { paper_id: string; page: number }) => Promise<
+    import('@shared/types').Annotation[] | { code: string; message: string }
+  >
+  delete: (payload: { id: string }) => Promise<{ ok: boolean } | { code: string; message: string }>
 }
 
 export interface ApiAi {

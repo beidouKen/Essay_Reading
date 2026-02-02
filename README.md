@@ -61,7 +61,7 @@ npx electron-rebuild -f -w better-sqlite3
 以下 channel 已注册，当前返回 `E_NOT_IMPLEMENTED` 或空数据：
 
 - `paper.importPdf` / `paper.get` / `paper.markOpened`
-- `annotation.create` / `annotation.listByPaper` / `annotation.delete`
+- `annotation.create` / `annotation.listByPaperPage` / `annotation.delete`（Stage3 已实现）
 - `note.create` / `note.update` / `note.get` / `note.listByPaper`
 - `noteAnchor.create` / `noteAnchor.listByPaper`
 - `ai.generateFromText` / `ai.generateFromImage`
@@ -129,8 +129,13 @@ npx electron-rebuild -f -w better-sqlite3
 4. 文内链接可点击跳转（有 Link 注解的 PDF）。
 5. 终端无 pdf.js worker 相关错误。
 
+### Stage 3：基础标注系统
+
+- 标注 overlay、框选创建（高亮/下划线/框选）、归一化坐标 rect01、SQLite 持久化、翻页/缩放/重启回放、删除。
+- **交付总结与验收步骤**：见 [docs/stage3.md](docs/stage3.md)。
+
 ### 已知限制
 
 - **双栏/复杂版式**：未做坐标转换或选区，仅单页 canvas 渲染。
-- **标注/笔记**：未实现 overlay，未接 annotations/notes。
+- **基于文字选区的高亮**：未做（留 Stage3.5）；当前为区域高亮。
 - **大 PDF**：只渲染当前页，切换页时释放旧 canvas；大文件不崩溃即可，未做预加载等极致优化。

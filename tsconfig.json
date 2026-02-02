@@ -19,6 +19,5 @@
       "@main/*": ["app/main/*"]
     }
   },
-  "include": ["app", "shared"],
-  "references": [{ "path": "./tsconfig.node.json" }]
+  "include": ["app", "shared"]
 }
